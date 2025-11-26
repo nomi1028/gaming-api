@@ -1,0 +1,158 @@
+
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  password      String
+  phoneNumber   String   @unique
+  role          UserRole  @default(PLAYER)
+
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  ownedTeams    Team[]    @relation("TeamOwner")
+}
+
+model Team {
+  id            String    @id @default(uuid())
+  name          String    @unique
+  ownerId       String
+  owner         User      @relation("TeamOwner", fields: [ownerId], references: [id])
+  members       TeamMember[]
+  tournaments   Tournament[] @relation("TournamentTeams")
+  matches       Match[]   @relation("MatchTeams")
+  registrations TournamentRegistration[]
+  positions     TeamPosition[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model TeamMember {
+  id            String    @id @default(uuid())
+  teamId        String
+  team          Team      @relation(fields: [teamId], references: [id])
+  gameUsername  String
+  pubgMobileId  String?
+  pubgPcId      String?
+  pubgLiteId    String?
+  isLeader      Boolean   @default(false)
+  registrations TournamentRegistration[] @relation("RegistrationParticipants")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([teamId, gameUsername])
+  @@unique([teamId, pubgMobileId])
+  @@unique([teamId, pubgPcId])
+  @@unique([teamId, pubgLiteId])
+}
+
+model TournamentCategory {
+  id            String    @id @default(uuid())
+  name          String    @unique
+  description   String?
+  maxTeamSize   Int
+  minTeamSize   Int
+  tournaments   Tournament[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model Tournament {
+  id            String    @id @default(uuid())
+  name          String
+  gameMode      String    // PUBG game mode (e.g., "Classic", "TDM", "Arcade", "Arena")
+  gameMap       String?   // Game map name (e.g., "Erangel", "Miramar", "Sanhok")
+  categoryId    String
+  
+  category      TournamentCategory @relation(fields: [categoryId], references: [id])
+  startDate     DateTime
+  endDate       DateTime
+  prizePool     Float?
+  maxTeams      Int
+  entryFee      Float
+  teams         Team[]    @relation("TournamentTeams")
+  matches       Match[]
+  status        TournamentStatus @default(REGISTRATION)
+  registrations TournamentRegistration[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model TournamentRegistration {
+  id            String    @id @default(uuid())
+  tournamentId  String
+  tournament    Tournament @relation(fields: [tournamentId], references: [id])
+  teamId        String
+  team          Team      @relation(fields: [teamId], references: [id])
+  participatingMembers TeamMember[] @relation("RegistrationParticipants")
+  paymentStatus PaymentStatus @default(PENDING)
+  paymentProof  String?   // URL or file reference for payment proof
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([tournamentId, teamId])
+}
+
+model Match {
+  id            String    @id @default(uuid())
+  tournamentId  String
+  tournament    Tournament @relation(fields: [tournamentId], references: [id])
+  teams         Team[]    @relation("MatchTeams")
+  startTime     DateTime
+  endTime       DateTime?
+  status        MatchStatus @default(SCHEDULED)
+  result        Json?     // Will store team positions and points
+  teamPositions TeamPosition[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model TeamPosition {
+  id            String    @id @default(uuid())
+  matchId       String
+  match         Match     @relation(fields: [matchId], references: [id])
+  teamId        String
+  team          Team      @relation(fields: [teamId], references: [id])
+  position      Int
+  points        Int
+  kills         Int
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([matchId, teamId])
+  @@unique([matchId, position])
+}
+
+enum UserRole {
+  ADMIN
+  ORGANIZER
+  PLAYER
+}
+
+enum TournamentStatus {
+  REGISTRATION
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum MatchStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+} 
